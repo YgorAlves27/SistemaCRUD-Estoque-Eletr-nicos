@@ -7,52 +7,106 @@ const { MongoClient, ObjectId } = require("mongodb");
 const app = express();
 app.use(express.json());
 
-const PORT = process.env.PORT || 3000;
-const client = new MongoClient(process.env.MONGODB_URI);
+const PORT = process.env.PORT || 5000;
 
+let client;
 let produtos;
+let conexaoPromise;
 
-// Conexão com o MongoDB
-async function iniciarServidor() {
-    try {
-        await client.connect();
+// ==========================================
+// CONEXÃO COM O MONGODB
+// ==========================================
 
-        const database = client.db("SistemaCRUD");
-        produtos = database.collection("EstoqueEletrônicos");
+async function conectarMongoDB() {
+    if (produtos) return produtos;
 
-        console.log("MongoDB conectado com sucesso!");
+    if (!conexaoPromise) {
+        conexaoPromise = (async () => {
+            const uri = process.env.MONGODB_URI;
 
-        app.listen(PORT, () => {
-            console.log(`Servidor rodando em http://localhost:${PORT}`);
+            if (!uri) {
+                throw new Error("MONGODB_URI não configurada.");
+            }
+
+            client = new MongoClient(uri);
+
+            await client.connect();
+
+            const database = client.db("SistemaCRUD");
+            produtos = database.collection("EstoqueEletrônicos");
+
+            console.log("MongoDB conectado com sucesso!");
+
+            return produtos;
+        })().catch(async (error) => {
+            conexaoPromise = null;
+
+            if (client) {
+                await client.close().catch(() => {});
+                client = null;
+            }
+
+            throw error;
         });
-
-    } catch (error) {
-        console.error("Erro ao conectar:", error.message);
-        process.exit(1);
     }
+
+    return conexaoPromise;
 }
 
-// Rota inicial
+// Garantir conexão antes das rotas da API
+app.use("/api", async (req, res, next) => {
+    try {
+        await conectarMongoDB();
+        next();
+    } catch (error) {
+        next(error);
+    }
+});
+
+// ==========================================
+// ROTA INICIAL
+// ==========================================
+
 app.get("/", (req, res) => {
     res.status(200).json({
         mensagem: "API do Sistema de Controle de Estoque funcionando!"
     });
 });
 
-// CREATE - Cadastrar produto
+// ==========================================
+// CREATE - CADASTRAR PRODUTO
+// ==========================================
+
 app.post("/api/produtos", async (req, res, next) => {
     try {
-        const { nome, marca, categoria, quantidade, preco, descricao } = req.body;
+        const {
+            nome,
+            marca,
+            categoria,
+            quantidade,
+            preco,
+            descricao
+        } = req.body;
 
-        if (!nome || !marca || !categoria ||
-            quantidade === undefined || preco === undefined) {
+        if (
+            !nome ||
+            !marca ||
+            !categoria ||
+            quantidade === undefined ||
+            preco === undefined
+        ) {
             return res.status(400).json({
                 erro: "Preencha os campos obrigatórios."
             });
         }
 
-        if (!Number.isInteger(quantidade) || quantidade < 0 ||
-            typeof preco !== "number" || !Number.isFinite(preco) || preco < 0) {
+        if (
+            !Number.isInteger(quantidade) ||
+            quantidade < 0 ||
+            typeof preco !== "number" ||
+            !Number.isFinite(preco) ||
+            preco < 0
+        ) {
             return res.status(400).json({
                 erro: "Quantidade e preço devem ser valores válidos."
             });
@@ -82,23 +136,33 @@ app.post("/api/produtos", async (req, res, next) => {
     }
 });
 
-// READ - Listar produtos
+// ==========================================
+// READ - LISTAR PRODUTOS
+// ==========================================
+
 app.get("/api/produtos", async (req, res, next) => {
     try {
         const lista = await produtos.find({}).toArray();
+
         res.status(200).json(lista);
+
     } catch (error) {
         next(error);
     }
 });
 
-// READ - Buscar produto por ID
+// ==========================================
+// READ - BUSCAR PRODUTO POR ID
+// ==========================================
+
 app.get("/api/produtos/:id", async (req, res, next) => {
     try {
         const { id } = req.params;
 
         if (!ObjectId.isValid(id)) {
-            return res.status(400).json({ erro: "ID inválido." });
+            return res.status(400).json({
+                erro: "ID inválido."
+            });
         }
 
         const produto = await produtos.findOne({
@@ -118,26 +182,48 @@ app.get("/api/produtos/:id", async (req, res, next) => {
     }
 });
 
-// UPDATE - Atualizar produto
+// ==========================================
+// UPDATE - ATUALIZAR PRODUTO
+// ==========================================
+
 app.put("/api/produtos/:id", async (req, res, next) => {
     try {
         const { id } = req.params;
 
         if (!ObjectId.isValid(id)) {
-            return res.status(400).json({ erro: "ID inválido." });
+            return res.status(400).json({
+                erro: "ID inválido."
+            });
         }
 
-        const { nome, marca, categoria, quantidade, preco, descricao } = req.body;
+        const {
+            nome,
+            marca,
+            categoria,
+            quantidade,
+            preco,
+            descricao
+        } = req.body;
 
-        if (!nome || !marca || !categoria ||
-            quantidade === undefined || preco === undefined) {
+        if (
+            !nome ||
+            !marca ||
+            !categoria ||
+            quantidade === undefined ||
+            preco === undefined
+        ) {
             return res.status(400).json({
                 erro: "Preencha os campos obrigatórios."
             });
         }
 
-        if (!Number.isInteger(quantidade) || quantidade < 0 ||
-            typeof preco !== "number" || !Number.isFinite(preco) || preco < 0) {
+        if (
+            !Number.isInteger(quantidade) ||
+            quantidade < 0 ||
+            typeof preco !== "number" ||
+            !Number.isFinite(preco) ||
+            preco < 0
+        ) {
             return res.status(400).json({
                 erro: "Quantidade e preço devem ser valores válidos."
             });
@@ -177,13 +263,18 @@ app.put("/api/produtos/:id", async (req, res, next) => {
     }
 });
 
-// DELETE - Excluir produto
+// ==========================================
+// DELETE - EXCLUIR PRODUTO
+// ==========================================
+
 app.delete("/api/produtos/:id", async (req, res, next) => {
     try {
         const { id } = req.params;
 
         if (!ObjectId.isValid(id)) {
-            return res.status(400).json({ erro: "ID inválido." });
+            return res.status(400).json({
+                erro: "ID inválido."
+            });
         }
 
         const resultado = await produtos.deleteOne({
@@ -205,14 +296,20 @@ app.delete("/api/produtos/:id", async (req, res, next) => {
     }
 });
 
-// Rota inexistente
+// ==========================================
+// ROTA INEXISTENTE
+// ==========================================
+
 app.use((req, res) => {
     res.status(404).json({
         erro: "Rota não encontrada."
     });
 });
 
-// Tratamento de erros
+// ==========================================
+// TRATAMENTO DE ERROS
+// ==========================================
+
 app.use((error, req, res, next) => {
     console.error(error);
 
@@ -221,4 +318,24 @@ app.use((error, req, res, next) => {
     });
 });
 
-iniciarServidor();
+// ==========================================
+// EXPORTAÇÃO PARA O VERCEL
+// ==========================================
+
+module.exports = app;
+
+// Execução local pelo Node.js
+if (require.main === module) {
+    conectarMongoDB()
+        .then(() => {
+            app.listen(PORT, () => {
+                console.log(
+                    `Servidor rodando em http://localhost:${PORT}`
+                );
+            });
+        })
+        .catch((error) => {
+            console.error("Erro ao conectar:", error.message);
+            process.exit(1);
+        });
+}
