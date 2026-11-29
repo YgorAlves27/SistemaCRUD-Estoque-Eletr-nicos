@@ -3,6 +3,7 @@ require("dotenv").config();
 
 const express = require("express");
 const { MongoClient, ObjectId } = require("mongodb");
+const swaggerSpec = require("./swagger");
 
 const app = express();
 app.use(express.json());
@@ -71,6 +72,32 @@ app.get("/", (req, res) => {
     res.status(200).json({
         mensagem: "API do Sistema de Controle de Estoque funcionando!"
     });
+});
+
+// ==========================================
+// DOCUMENTAÇÃO SWAGGER
+// ==========================================
+
+app.get("/docs.json", (req, res) => {
+    res.json(swaggerSpec);
+});
+
+app.get("/docs", (req, res) => {
+    res.send(`<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Documentação - API de Estoque</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>
+    SwaggerUIBundle({ url: "/docs.json", dom_id: "#swagger-ui" });
+  </script>
+</body>
+</html>`);
 });
 
 // ==========================================
